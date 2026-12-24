@@ -6,3 +6,4 @@ out/
 /config.yml
 /agent.key
 /rewarded.txt
+__pycache__/

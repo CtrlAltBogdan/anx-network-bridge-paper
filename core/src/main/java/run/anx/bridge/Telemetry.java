@@ -22,16 +22,17 @@ public final class Telemetry {
         if (c.includeModes && !c.modes.isEmpty()) {
             List<Object> modes = new ArrayList<>();
             for (Map.Entry<String, List<String>> e : c.modes.entrySet()) {
-                int players = 0; boolean any = false, up = false;
+                int players = 0; boolean any = false, up = false, known = false;
                 for (String server : e.getValue()) {
                     Integer p = s.serverPlayers().get(server);
                     if (p != null) { players += p; any = true; }
                     if (Boolean.TRUE.equals(s.serverOnline().get(server))) up = true;
+                    if (s.serverOnline().containsKey(server)) known = true;
                 }
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", e.getKey());
                 m.put("online", any ? players : null);
-                m.put("status", up || players > 0 ? "online" : (s.serverOnline().isEmpty() ? "unknown" : "offline"));
+                m.put("status", up || players > 0 ? "online" : known ? "offline" : "unknown");
                 modes.add(m);
             }
             b.put("modes", modes);

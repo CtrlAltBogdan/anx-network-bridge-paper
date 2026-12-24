@@ -7,9 +7,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/** What a host platform (Velocity, BungeeCord/Waterfall, Paper) provides to the agent. */
+/** What a host platform (Velocity, BungeeCord/Waterfall, Paper, Fabric, NeoForge) provides to the agent. */
 public interface Platform {
-    /** velocity | bungeecord | paper */
+    /** velocity | bungeecord | paper | fabric | neoforge */
     String id();
     String software();
     String softwareVersion();
@@ -22,6 +22,12 @@ public interface Platform {
 
     /** Runs a console command on the platform's main thread. */
     void dispatchConsole(String command);
+
+    /** True for a game server that reports itself as the single backend "local"; false for a proxy. */
+    default boolean singleServer() { return false; }
+
+    /** Called on the agent thread when {@link Agent#motdSuffix()} has changed. Only platforms that store the MOTD need it. */
+    default void motdChanged() {}
 
     record Stats(int online, Integer maxPlayers, Collection<UUID> playerIds, Map<String, Integer> serverPlayers, Map<String, Boolean> serverOnline, List<String> versions) {}
 }

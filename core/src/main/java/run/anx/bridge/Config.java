@@ -1,6 +1,7 @@
 package run.anx.bridge;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,7 +12,11 @@ import java.util.Map;
 
 /** config.yml reader for the small YAML subset the default file uses (maps, scalars, [inline] and "- block" lists). */
 public final class Config {
-    public static final String DEFAULT = """
+    /** The name under which a game server reports itself. */
+    public static final String LOCAL = "local";
+    private static final Map<String, List<String>> SAMPLE_MODES = Map.of("lobby", List.of("lobby"));
+
+    private static final String COMMON = """
             # ANX Network Bridge — anx.run network agent. Documentation: https://api.anx.run/docs (tag "Agents").
             anx:
               api_url: "https://api.anx.run/v1"
@@ -24,14 +29,24 @@ public final class Config {
               include_bedrock_stats: true
               # Send internal server names with their state and player count (never addresses).
               include_servers: true
-              # Add pending anx.run proof codes to this proxy's ping answer until the public address is proven.
+              # Add pending anx.run proof codes to the description in the server list until the address is proven.
               motd_proofs: true
               rewards:
                 # Only used when rewards are enabled for this agent on anx.run. {player} and {mode} are replaced.
+                # Spaces in a nickname are replaced with "_", as Floodgate does.
                 commands: []
-            # anx.run mode id -> backend servers (Velocity / BungeeCord names). On Paper list this server's own mode.
+            """;
+    /** config.yml of a proxy. */
+    public static final String DEFAULT = COMMON + """
+            # anx.run mode id -> backend servers (Velocity / BungeeCord names).
             modes:
               lobby: [lobby]
+            """;
+    /** config.yml of a game server, which is a single mode called "local". */
+    public static final String DEFAULT_SINGLE = COMMON + """
+            # This whole server is one mode. To report it, remove the "#" and write its mode id from anx.run.
+            # modes:
+            #   survival: [local]
             """;
 
     public final String apiUrl, agentToken;
@@ -39,10 +54,14 @@ public final class Config {
     public final boolean includeModes, includeBedrock, includeServers, motdProofs;
     public final List<String> rewardCommands;
     public final Map<String, List<String>> modes;
+    /** What the owner should know about this file; shown in the log when it is loaded. */
+    public final List<String> warnings;
 
-    private Config(Map<String, Object> root) {
+    private Config(Map<String, Object> root, boolean single, List<String> warnings) {
         Map<String, Object> anx = Json.obj(root.get("anx"));
         apiUrl = trimSlash(str(anx.get("api_url"), "https://api.anx.run/v1"));
+        URI api = httpUri(apiUrl);
+        if (api.getScheme().equalsIgnoreCase("http") && !List.of("localhost", "127.0.0.1", "[::1]").contains(api.getHost())) warnings.add("api_url uses http: the agent key is sent unencrypted");
         agentToken = str(anx.get("agent_token"), "");
         heartbeatSeconds = clamp(num(anx.get("heartbeat_seconds"), 30), 15, 300);
         telemetrySeconds = clamp(num(anx.get("telemetry_seconds"), 30), 15, 300);
@@ -56,20 +75,48 @@ public final class Config {
         Map<String, List<String>> m = new LinkedHashMap<>();
         for (Map.Entry<String, Object> e : Json.obj(root.get("modes")).entrySet()) {
             List<String> servers = new ArrayList<>();
-            for (Object o : Json.arr(e.getValue())) servers.add(String.valueOf(o));
+            Object value = e.getValue() instanceof String one && !one.isBlank() ? List.of(one) : e.getValue(); // "survival: s1" means [s1]
+            for (Object o : Json.arr(value)) servers.add(String.valueOf(o));
             if (e.getKey().matches("[a-z0-9][a-z0-9_-]{0,31}")) m.put(e.getKey(), List.copyOf(servers));
+            else warnings.add("mode \"" + e.getKey() + "\" is ignored: a mode id has only a-z, 0-9, _ and -");
         }
-        modes = m;
+        modes = single ? singleServerModes(m) : m;
+        this.warnings = List.copyOf(warnings);
+    }
+
+    /** Files written by 1.0.0 name a sample "lobby" backend, and one mode always meant the whole server. */
+    private static Map<String, List<String>> singleServerModes(Map<String, List<String>> m) {
+        if (m.equals(SAMPLE_MODES)) return Map.of();
+        if (m.size() == 1 && !m.values().iterator().next().contains(LOCAL)) return Map.of(m.keySet().iterator().next(), List.of(LOCAL));
+        return m;
+    }
+
+    private static URI httpUri(String url) {
+        try {
+            URI u = URI.create(url);
+            if (u.getHost() != null && ("https".equalsIgnoreCase(u.getScheme()) || "http".equalsIgnoreCase(u.getScheme()))) return u;
+        } catch (IllegalArgumentException ignored) { /* reported below */ }
+        throw new IllegalArgumentException("api_url is not a web address");
     }
 
     public boolean hasConfiguredToken() { return !agentToken.isBlank() && !agentToken.equals("SET_YOUR_TOKEN"); }
 
-    public static Config load(Path file) throws IOException {
-        if (!Files.exists(file)) { Files.createDirectories(file.getParent()); Files.writeString(file, DEFAULT, StandardCharsets.UTF_8); }
-        return parse(Files.readString(file, StandardCharsets.UTF_8));
+    public static Config load(Path file) throws IOException { return load(file, false); }
+
+    /** Creates the default file when there is none; an existing file is never changed. */
+    public static Config load(Path file, boolean single) throws IOException {
+        if (!Files.exists(file)) { Files.createDirectories(file.getParent()); Files.writeString(file, single ? DEFAULT_SINGLE : DEFAULT, StandardCharsets.UTF_8); }
+        return parse(Files.readString(file, StandardCharsets.UTF_8), single);
     }
 
-    public static Config parse(String yaml) { return new Config(Yaml.parse(yaml)); }
+    public static Config parse(String yaml) { return parse(yaml, false); }
+
+    /** @throws IllegalArgumentException when api_url cannot be used */
+    public static Config parse(String yaml, boolean single) {
+        List<String> warnings = new ArrayList<>();
+        if (yaml.lines().anyMatch(l -> l.matches("\\s*\t\\s*[^#\\s].*"))) warnings.add("lines indented with tabs are not read correctly; use spaces");
+        return new Config(Yaml.parse(yaml.startsWith("\uFEFF") ? yaml.substring(1) : yaml), single, warnings);
+    }
 
     private static String trimSlash(String s) { return s.endsWith("/") ? s.substring(0, s.length() - 1) : s; }
     private static String str(Object v, String d) { return v == null ? d : String.valueOf(v); }

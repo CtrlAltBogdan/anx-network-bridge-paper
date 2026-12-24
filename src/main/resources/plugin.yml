@@ -1,14 +1,16 @@
 name: ANXNetworkBridge
 main: run.anx.bridge.PaperBridge
-version: 1.0.0
+version: 1.1.0
 api-version: '1.21'
+folia-supported: true
 author: anx.run
-description: Sends aggregated network statistics to anx.run
+description: Player counts, ownership checks and vote rewards for anx.run
+website: https://anx.run/plugins/anx-network-bridge
 softdepend: [floodgate, Geyser-Spigot]
 commands:
   anx:
-    description: ANX Network Bridge status and pairing
-    usage: /anx status | /anx pair <code>
+    description: ANX Network Bridge status, pairing and settings
+    usage: /anx status | /anx pair <code> | /anx reload
     permission: anx.admin
 permissions:
   anx.admin:

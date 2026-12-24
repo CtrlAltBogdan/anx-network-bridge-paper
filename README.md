@@ -2,46 +2,67 @@
 
 English · [Русский](README_RU.md)
 
-The official [anx.run](https://anx.run) network agent for Paper. It reports aggregate availability and player counts,
-serves temporary MOTD verification codes, detects Floodgate players, and can deliver configured vote rewards.
+The official [anx.run](https://anx.run) agent for Paper. It reports how many people play, shows temporary ownership codes in the
+server list, counts Bedrock players through Floodgate and can give out rewards for votes.
 
 ## Requirements
 
-- Paper 1.21.4 or a compatible fork; Java 21
-- Java 21
-- An agent pairing code created in the anx.run network dashboard
+- Paper or Folia 1.21.4 or newer, or a compatible fork
+- Java 21, or Java 25 for Minecraft 26
+- A pairing code from your server or network page on anx.run
+
+Every build runs on real servers in GitHub Actions: Paper 1.21.4, 1.21.11, 26.4.1 and Folia 1.21.11, 26.3.
 
 ## Install
 
-1. Download `anx-network-bridge-paper-1.0.0.jar` and its `.sha256` file from the latest [release](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases).
-2. Verify it with `sha256sum -c anx-network-bridge-paper-1.0.0.jar.sha256`.
-3. Copy the jar to the server's `plugins/` directory and restart Paper.
-4. Run `anx pair <code>` in the server console. The credential is written to `plugins/ANXNetworkBridge/agent.key`.
-5. Review the generated `config.yml`. A Paper installation reports the local server as one mode rather than probing backends.
+1. Download `anx-network-bridge-paper-1.1.0.jar` and its `.sha256` file from the latest [release](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases/latest).
+2. Verify it with `sha256sum -c anx-network-bridge-paper-1.1.0.jar.sha256`.
+3. Copy the jar to the `plugins/` directory of the server and restart it.
+4. Run `anx pair <code>` in the console. The key is written to `plugins/ANXNetworkBridge/agent.key`.
+5. Review `plugins/ANXNetworkBridge/config.yml`. The whole server is one mode called `local`: to report it, write `survival: [local]` under `modes` with your own mode id. Then run `anx reload`.
 
-Do not publish `agent.key`. The plugin never includes player names, UUIDs, addresses or chat in telemetry. Nicknames are
-received only for vote rewards and are used to expand commands configured by the server owner.
+Do not publish `agent.key`. Telemetry never contains player names, UUIDs, addresses or chat. Nicknames are received only for
+vote rewards and are used in the commands that you write in `config.yml`.
 
-## Commands and configuration
+### Update from 1.0.0
 
-- `anx status` — connection, queue, proof and last-error status
-- `anx pair <code>` — pair or replace the local agent credential
-- Permission: `anx.admin`
+Replace the jar and restart. `config.yml` and `agent.key` stay as they are, there is no need to pair again.
 
-The generated configuration documents every option. Geyser/Floodgate integration is optional and discovered at runtime.
-When the API is unavailable, at most 10 recent measurements (no older than four minutes) are retained and replayed in order.
+## Confirm ownership
+
+anx.run asks you to prove that an address is yours. After `anx pair <code>` the plugin adds a short code to the description in the
+server list; anx.run sees it there, and the plugin removes it again. Your own MOTD is not changed.
+
+A code from the page of a single server gives the plugin a key for this check only: it sends no measurements and expires about a
+day after the check. To send statistics, pair with a code from the network settings.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `anx status` | Shows the connection, the queue and the last error |
+| `anx pair <code>` | Pairs with anx.run or replaces the key |
+| `anx reload` | Applies `config.yml` without a restart |
+
+Permission: `anx.admin`.
+
+## Vote rewards
+
+Switch rewards on for this agent on anx.run and write console commands to `rewards.commands`. `{player}` is the nickname and `{mode}`
+the mode of the agent. Spaces in a nickname become `_`, as in Floodgate. Every vote is rewarded once, also after a lost connection.
+
+When anx.run cannot be reached, the 10 latest measurements (at most four minutes old) are kept and sent later in order.
 
 ## Build and test
 
 ```sh
 ./gradlew clean build
+scripts/server-test.py paper 1.21.4 build/libs/anx-network-bridge-paper-1.1.0.jar
 ```
 
-The Java 21 build compiles the adapter and the pinned core with warnings treated as errors, runs the core integration test,
-checks the core lock and inspects the resulting jar. The artifact is in `build/libs/`.
-
-The exact core version is recorded in `core.lock`; update it only with `scripts/update-core.sh vX.Y.Z`, review the vendored
-source diff, and commit `core/` together with the lock.
+The build treats warnings as errors, runs the self-test of the core, checks the core lock and inspects the jar. The second command
+runs the jar on a real server; GitHub Actions do the same before every release. The core version is recorded in `core.lock`; update
+it only with `scripts/update-core.sh vX.Y.Z` and commit `core/` together with the lock.
 
 ## Support and security
 

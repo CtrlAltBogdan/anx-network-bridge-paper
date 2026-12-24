@@ -9,4 +9,4 @@ players are Bedrock users; telemetry construction discards identifiers. The loca
 `local` backend; no server address is collected.
 
 `core.lock` binds the vendored `core/src` tree to an immutable Core tag, commit and source hash. Both Gradle and CI reject a
-changed tree. This keeps the three platform implementations on one protocol implementation without a runtime repository.
+changed tree. This keeps all platform implementations on one protocol implementation without a runtime repository.
