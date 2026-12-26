@@ -30,10 +30,10 @@ public final class CoreSelfTest {
     static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); passed.incrementAndGet(); }
 
     public static void main(String[] a) throws Exception {
-        json(); config(); singleServer(); telemetry(); queue(); commands(); playerBook(); identity(); ticks(); performanceBook();
+        json(); config(); singleServer(); telemetry(); queue(); commands(); playerBook(); identity(); languages(); skins(); ticks(); performanceBook();
         // the agent runs mostly wait for the clock and use separate servers and folders
-        ExecutorService runs = Executors.newFixedThreadPool(8);
-        List<Callable<Void>> parts = List.of(() -> { agentRun(); return null; }, () -> { nicknames(); return null; }, () -> { proofRun(); return null; }, () -> { reload(); return null; }, () -> { ownKey(); return null; }, () -> { clocks(); return null; }, () -> { figures(); return null; }, () -> { players(); return null; });
+        ExecutorService runs = Executors.newFixedThreadPool(9);
+        List<Callable<Void>> parts = List.of(() -> { agentRun(); return null; }, () -> { nicknames(); return null; }, () -> { proofRun(); return null; }, () -> { reload(); return null; }, () -> { ownKey(); return null; }, () -> { clocks(); return null; }, () -> { figures(); return null; }, () -> { players(); return null; }, () -> { russian(); return null; });
         for (Future<Void> f : runs.invokeAll(parts)) f.get();
         runs.shutdown();
         System.out.println("core self-test: " + passed + " checks passed");
@@ -87,13 +87,83 @@ public final class CoreSelfTest {
         Config.load(file, true); check(Files.readString(file).equals(Config.DEFAULT_SINGLE), "default file of a game server");
         Files.writeString(file, "anx:\n  heartbeat_seconds: 60\n"); Config.load(file, true);
         check(Files.readString(file).equals("anx:\n  heartbeat_seconds: 60\n"), "an existing file is not changed");
+        Path example = file.resolveSibling("config.example.yml");
+        check(Files.readString(example).endsWith(Config.DEFAULT_SINGLE) && Config.parse(Files.readString(example), true).warnings.isEmpty(), "the sample with every setting lies next to it");
+        Files.writeString(example, "old"); Config.load(file, true); check(Files.readString(example).endsWith(Config.DEFAULT_SINGLE), "the sample of an older version is refreshed");
+        Files.write(file, "anx:\n  # Комментарий\n  language: en\n  telemetry_seconds: 60\n".getBytes(java.nio.charset.Charset.forName("windows-1251")));
+        Config foreign = Config.load(file, true); check(foreign.telemetrySeconds == 60 && !foreign.russian, "a file saved in another encoding is still read");
     }
+
+    /** Every setting is described in both languages, and the owner chooses the language of the messages. */
+    static void languages() throws Exception {
+        for (String file : List.of(Config.DEFAULT, Config.DEFAULT_SINGLE)) {
+            String[] l = file.split("\n");
+            for (int i = 0; i < l.length; i++) {
+                if (!l[i].matches("\\s+(?!lobby|survival)[a-z_]+: .*|\\s+(players|performance):|modes:")) continue;
+                StringBuilder above = new StringBuilder(); for (int k = i - 1; k >= 0 && l[k].trim().startsWith("#"); k--) above.append(l[k]).append('\n');
+                check(above.indexOf("# RU: ") >= 0 && above.indexOf("# EN: ") >= 0, "a comment in both languages above: " + l[i]);
+            }
+        }
+        check(Config.parse(Config.DEFAULT).russian && Config.parse(Config.DEFAULT).languageChosen && Config.parse("anx:\n  api_url: https://x.example\n").russian && !Config.parse("anx:\n  api_url: https://x.example\n").languageChosen, "Russian unless another one is chosen");
+        check(!Config.parse("anx:\n  language: \"EN\"\n").russian && Config.parse("anx:\n  language: de\n").warnings.size() == 1, "English, and an unknown language");
+        check(Say.showsRussian("UTF-8") && Say.showsRussian("windows-1251") && Say.showsRussian(null) && !Say.showsRussian("ANSI_X3.4-1968") && !Say.showsRussian("ISO-8859-1"), "consoles that can show Russian");
+        check(Say.of("a %s", "б %s", Say.of("one", "один")).ru().equals("б один"), "a message inside a message");
+        // No message is left in one language only.
+        for (Path f : List.of(Path.of("src/main/java/run/anx/bridge/Agent.java"), Path.of("core/src/main/java/run/anx/bridge/Agent.java"))) if (Files.exists(f)) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Say\\.of\\(\"((?:[^\"\\\\]|\\\\.)*)\", *\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(Files.readString(f));
+            int n = 0; while (m.find()) { n++; check(m.group(2).matches("(?s).*[А-Яа-я].*|(?:[^A-Za-z]|%s|%[0-9]\\$s|HTTP|ANX Network Bridge|anx\\.run)*") && m.group(1).split("%", -1).length == m.group(2).split("%", -1).length, "both languages: " + m.group()); }
+            check(n > 60, "messages are found: " + n);
+        }
+    }
+
+    /** Skins come from the profile a player has on this server. */
+    static void skins() {
+        java.util.function.Function<String, String> profile = c -> java.util.Base64.getEncoder().encodeToString(("{\"textures\":{\"SKIN\":{\"url\":\"http://textures.minecraft.net/texture/" + c.repeat(64) + "\"}}}").getBytes(StandardCharsets.UTF_8));
+        Skins s = new Skins(); UUID a = UUID.randomUUID();
+        check(s.of(a, null) == null, "no skin yet");
+        check(s.of(a, profile.apply("a")).url().endsWith("a".repeat(64)), "a skin that was set later is seen at once");
+        check(s.of(a, profile.apply("a")) == s.of(a, profile.apply("a")), "decoded once");
+        check(s.of(a, profile.apply("b")).url().endsWith("b".repeat(64)), "a changed skin is seen at once");
+        check(s.of(a, "%%%") == null && s.of(a, null) == null, "a profile without a skin");
+    }
+
+    /** The same agent in Russian, and what a player is told when statistics cannot be joined. */
+    static void russian() throws Exception {
+        try (Api api = new Api()) {
+            api.language = "ru"; api.collect = true; api.link = false;
+            FakePlatform p = new FakePlatform(api.dir("  players:\n    enabled: true\n"), new AtomicInteger(1), new ArrayList<>());
+            Agent ag = new Agent(p, SECOND); ag.cyrillicConsole = true; ag.start();
+            check(p.logged("ещё не подключён") && !p.logged("not paired"), "the log is Russian");
+            List<String> out = new CopyOnWriteArrayList<>();
+            UUID[] who = new UUID[8]; for (int i = 0; i < who.length; i++) who[i] = UUID.randomUUID();
+            java.util.function.IntFunction<String> ask = i -> { int n = out.size(); Commands.link(ag, who[i], "Steve", new String[]{"ABCD1234"}, out::add); try { waitFor(() -> out.size() > n, 15000, "an answer"); } catch (InterruptedException e) { throw new IllegalStateException(e); } return out.get(n); };
+            check(ask.apply(0).contains("ещё не подключён к anx.run"), "not paired: " + out);
+            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().in(ag.russian(true)).startsWith("Подключено: agt_test"), "paired in Russian");
+            waitFor(() -> !api.telemetry.isEmpty(), 15000, "works in Russian");
+            check(api.spoken.contains("ru") && !api.spoken.contains("en"), "anx.run is asked for Russian answers");
+            check(ask.apply(1).contains("не включил раздел игроков"), "switched off by the owner: " + out);
+            api.link = true; Thread.sleep(12 * SECOND);
+            check(ask.apply(2).startsWith("Готово"), "switched on a moment ago: no waiting for the next settings: " + out);
+            Commands.run(ag, new String[0], false, out::add);
+            check(String.join("\n", out).contains("Агент: agt_test") && String.join("\n", out).contains("подписаны ключом"), "status in Russian");
+            ag.cyrillicConsole = false; out.clear();
+            Commands.run(ag, new String[0], true, out::add); Commands.link(ag, who[3], "Steve", new String[]{"?"}, out::add);
+            check(out.get(1).startsWith("Agent: ") && out.get(out.size() - 1).startsWith("Возьмите код"), "a console without Russian letters gets English, a player does not");
+            api.mode = Api.Mode.REVOKED;
+            check(ask.apply(4).contains("ключ больше не действует"), "a revoked key is named to the player: " + out);
+            check(ask.apply(5).contains("ключ больше не действует") && text(ag).contains("Sending stopped"), "and the agent knows it from then on");
+            ag.stop();
+        }
+    }
+
+    static String text(Agent ag) { return String.join("\n", ag.status().stream().map(Say::en).toList()); }
 
     static void commands() {
         check(Commands.complete(new String[0]).equals(List.of("status", "pair", "reload", "update", "rotate")) && Commands.complete(new String[]{"RE"}).equals(List.of("reload")) && Commands.complete(new String[]{"pair", ""}).isEmpty(), "completion");
         List<String> out = new ArrayList<>();
-        Commands.run(null, new String[]{"pair", "123"}, out::add); Commands.run(null, new String[]{"what"}, out::add);
+        Commands.run(null, new String[]{"pair", "123"}, false, out::add); Commands.run(null, new String[]{"what"}, false, out::add);
         check(out.size() == 2 && out.get(0).startsWith("Expected a code") && out.get(1).startsWith("Usage"), "wrong arguments are explained");
+        check(out.get(0).contains(" / Нужен код"), "in both languages while the choice of the owner is not known");
     }
 
     static void telemetry() {
@@ -153,7 +223,7 @@ public final class CoreSelfTest {
                     if (good && loseAnswer) { loseAnswer = false; code = 502; } else if (good) { code = 201; out = "{\"data\":" + name(pub).replaceFirst("}$", ",\"network\":\"qa\"" + kind + "}") + "}"; mode = Mode.OK; }
                     else { code = 409; out = "{\"message\":\"bad signature\"}"; }
                 } else {
-                    calls.incrementAndGet();
+                    calls.incrementAndGet(); spoken.add(ex.getRequestHeaders().getFirst("X-Lang"));
                     String by = ex.getRequestHeaders().getFirst("X-Anx-Key");
                     if (by != null) {
                         java.util.function.Function<String, String> h = k -> ex.getRequestHeaders().getFirst("X-Anx-" + k);
@@ -168,7 +238,7 @@ public final class CoreSelfTest {
                     else if (mode == Mode.REVOKED) { code = 401; out = "{\"message\":\"Unauthenticated.\"}"; }
                     else if (mode == Mode.FIREWALL) { code = 403; out = "<html><title>Just a moment</title></html>"; }
                     else if (mode == Mode.BUSY) { code = 429; out = "{\"message\":\"Too Many Attempts.\"}"; ex.getResponseHeaders().add("Retry-After", "120"); }
-                    else if (path.endsWith("/agents/config")) out = "{\"data\":{\"agent_id\":\"" + agent + "\"" + kind + ",\"protocol\":" + protocol + ",\"stopped\":" + stopped + ",\"server_time\":\"" + Instant.now().plusMillis(clock) + "\",\"performance\":{\"collect\":" + technical + ",\"categories\":[\"metrics\",\"game\",\"worlds\",\"extensions\"]},\"motd_proofs\":[" + (codes ? "{\"motd_code\":\"anx-PROOFCODE123\"},{\"motd_code\":\"bad code\"}" : "") + "],\"rewards\":{\"enabled\":" + (purpose == null) + "},\"players\":{\"collect\":" + collect + ",\"link\":" + collect + "},\"update\":" + update + "}}";
+                    else if (path.endsWith("/agents/config")) out = "{\"data\":{\"agent_id\":\"" + agent + "\"" + kind + ",\"protocol\":" + protocol + ",\"stopped\":" + stopped + ",\"server_time\":\"" + Instant.now().plusMillis(clock) + "\",\"performance\":{\"collect\":" + technical + ",\"categories\":[\"metrics\",\"game\",\"worlds\",\"extensions\"]},\"motd_proofs\":[" + (codes ? "{\"motd_code\":\"anx-PROOFCODE123\"},{\"motd_code\":\"bad code\"}" : "") + "],\"rewards\":{\"enabled\":" + (purpose == null) + "},\"players\":{\"collect\":" + collect + ",\"link\":" + (collect && link) + "},\"update\":" + update + "}}";
                     else if (path.endsWith("/agents/keys")) {
                         Map<String, Object> m = Json.obj(Json.parse(body)); String pub = Json.text(m.get("public_key"));
                         code = Identity.verify(pub, Json.text(m.get("proof")), String.join("\n", "anx-key-v1", agent, pub, Json.text(m.get("time")))) ? 201 : 422;
@@ -192,6 +262,7 @@ public final class CoreSelfTest {
         }
 
         volatile Map<String, Object> asked = Map.of();
+        volatile String language = "en"; volatile boolean link = true; final List<String> spoken = new CopyOnWriteArrayList<>();
         volatile boolean loseAnswer, technical;
         volatile int protocol = 4, hash = 1;
         volatile long clock;
@@ -206,7 +277,7 @@ public final class CoreSelfTest {
 
         Path dir(String more) throws Exception {
             Path dir = Files.createTempDirectory("anx-run");
-            Files.writeString(dir.resolve("config.yml"), "anx:\n  api_url: \"http://127.0.0.1:" + srv.getAddress().getPort() + "/v1\"\n" + more);
+            Files.writeString(dir.resolve("config.yml"), "anx:\n  api_url: \"http://127.0.0.1:" + srv.getAddress().getPort() + "/v1\"\n  language: " + language + "\n" + more);
             return dir;
         }
 
@@ -221,8 +292,8 @@ public final class CoreSelfTest {
             Agent ag = new Agent(p, SECOND);
             ag.start();
             check(p.logged("not paired yet"), "says that it is not paired");
-            check(ag.pair("ANX-ZZZZ-ZZZZ-ZZZZ").get().startsWith("Pairing failed"), "unknown code refused");
-            String res = ag.pair("ANX-AAAA-BBBB-CCCC").get();
+            check(ag.pair("ANX-ZZZZ-ZZZZ-ZZZZ").get().en().startsWith("Pairing failed"), "unknown code refused");
+            String res = ag.pair("ANX-AAAA-BBBB-CCCC").get().en();
             check(res.startsWith("Paired as agt_test") && !res.contains("secret-key"), "paired without printing the key");
             Path key = dir.resolve("identity.key");
             String secret = Json.text(Json.obj(Json.parse(Files.readString(key))).get("private"));
@@ -249,27 +320,27 @@ public final class CoreSelfTest {
             for (String t : api.telemetry) { long s = ((Number) Json.obj(Json.parse(t)).get("sequence")).longValue(); check(s > prev, "sequence strictly increasing"); prev = s; }
             // a firewall page or a rate limit is not a refused key
             api.mode = Api.Mode.FIREWALL;
-            waitFor(() -> String.join("\n", ag.status()).contains("filter in front of anx.run"), 15000, "firewall page recognised");
-            check(!String.join("\n", ag.status()).contains("Sending stopped"), "a firewall page does not stop the agent");
+            waitFor(() -> text(ag).contains("filter in front of anx.run"), 15000, "firewall page recognised");
+            check(!text(ag).contains("Sending stopped"), "a firewall page does not stop the agent");
             api.mode = Api.Mode.BUSY;
-            waitFor(() -> String.join("\n", ag.status()).contains("HTTP 429"), 15000, "rate limit recognised");
+            waitFor(() -> text(ag).contains("HTTP 429"), 15000, "rate limit recognised");
             int sent = api.telemetry.size();
             api.mode = Api.Mode.OK;
             waitFor(() -> api.telemetry.size() > sent, 30000, "sends again after a firewall page and a rate limit");
             // revoked key: the agent stops instead of retrying
             waitFor(() -> ag.queue.isEmpty(), 5000, "queue is empty");
             api.mode = Api.Mode.REVOKED;
-            waitFor(() -> String.join("\n", ag.status()).contains("Sending stopped"), 15000, "stops on a revoked key");
+            waitFor(() -> text(ag).contains("Sending stopped"), 15000, "stops on a revoked key");
             int calls = api.calls.get(); Thread.sleep(70 * SECOND);
             check(api.calls.get() <= calls + 1, "no hammering after revocation");
             // a new key after that: nothing measured for the old agent is sent with it
             ag.enqueue(Map.of("agent_id", "agt_test", "sequence", 999L));
             api.agent = "agt_next";
             int old = api.telemetry.size();
-            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().startsWith("Paired as agt_next"), "paired again without a restart");
+            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().en().startsWith("Paired as agt_next"), "paired again without a restart");
             waitFor(() -> api.telemetry.size() > old, 15000, "telemetry of the new agent");
-            check(api.foreign.isEmpty() && !String.join("\n", ag.status()).contains("Sending stopped"), "the queue of the old agent is dropped");
-            check(!String.join("\n", p.log).contains(secret) && !String.join("\n", ag.status()).contains(secret), "key never logged");
+            check(api.foreign.isEmpty() && !text(ag).contains("Sending stopped"), "the queue of the old agent is dropped");
+            check(!String.join("\n", p.log).contains(secret) && !text(ag).contains(secret), "key never logged");
             ag.stop();
         }
     }
@@ -328,7 +399,7 @@ public final class CoreSelfTest {
             check(api.players.isEmpty(), "nothing about players until anx.run has it switched on");
             check(api.beats.get(0).contains("\"protocol\":4") && api.beats.get(0).contains("\"players\":true") && !api.beats.get(0).contains("secret"), "the plugin says what it is");
             api.collect = true; api.update = "{\"version\":\"9.9.9\",\"level\":\"security\",\"supported\":true,\"url\":\"https://anx.run/downloads\"}";
-            check(ag.update().get().startsWith("Version 9.9.9 is available (security fixes): https://anx.run/downloads"), "a newer version is named: " + ag.update().get());
+            check(ag.update().get().en().startsWith("Version 9.9.9 is available (security fixes): https://anx.run/downloads"), "a newer version is named: " + ag.update().get().en());
             check(p.log.stream().filter(l -> l.contains("Version 9.9.9")).count() == 1, "and logged once");
             waitFor(() -> !api.players.isEmpty() && Json.write(api.players).contains("Steve"), 15000, "the list of players");
             api.mode = Api.Mode.OUTAGE;
@@ -338,8 +409,8 @@ public final class CoreSelfTest {
             waitFor(() -> Json.write(api.players).contains("Alex"), 40000, "events survive an outage");
             int before = api.players.size(); api.askWhole = true; ag.left(b, false); p.people.remove(1);
             waitFor(() -> api.players.stream().skip(before).anyMatch(x -> x.containsKey("whole")), 20000, "the whole list on request");
-            check(ag.link(a, "Steve", "abcd-1234").get().startsWith("Done") && api.links.get(0).contains("ABCD1234"), "a player joins the statistics");
-            check(ag.link(a, "Steve", "ABCD1234").get().startsWith("Not so fast"), "not in a hurry");
+            check(ag.link(a, "Steve", "abcd-1234").get().en().startsWith("Done") && api.links.get(0).contains("ABCD1234"), "a player joins the statistics");
+            check(ag.link(a, "Steve", "ABCD1234").get().en().startsWith("Not so fast"), "not in a hurry");
             ag.stop();
             waitFor(() -> Json.write(api.players).contains("\"r\":\"stop\""), 5000, "a planned stop closes the sessions");
         }
@@ -429,9 +500,9 @@ public final class CoreSelfTest {
             check(Files.exists(dir.resolve("identity.key")) && !Files.exists(dir.resolve("agent.key")), "the old key is removed after the first signed message");
             int sent = api.telemetry.size();
             waitFor(() -> api.telemetry.size() > sent + 1, 15000, "signed measurements arrive");
-            check(api.refusals.isEmpty() && String.join("\n", now.status()).contains("signed with the key of this installation"), "nothing was refused: " + api.refusals);
+            check(api.refusals.isEmpty() && text(now).contains("signed with the key of this installation"), "nothing was refused: " + api.refusals);
             String before = Files.readString(dir.resolve("identity.key"));
-            check(now.rotate().get().startsWith("This installation has a new key") && !before.equals(Files.readString(dir.resolve("identity.key"))) && api.keys.size() == 2, "a new key on demand");
+            check(now.rotate().get().en().startsWith("This installation has a new key") && !before.equals(Files.readString(dir.resolve("identity.key"))) && api.keys.size() == 2, "a new key on demand");
             now.stop();
             // After a restart the same installation goes on.
             Agent again = new Agent(p, SECOND); again.start(); int n = api.telemetry.size();
@@ -447,8 +518,8 @@ public final class CoreSelfTest {
             api.loseAnswer = true;
             Path dir = api.dir("  agent_token: \"9|typed-by-hand\"\n");
             Agent ag = new Agent(new FakePlatform(dir, new AtomicInteger(1), new ArrayList<>()), SECOND); ag.start();
-            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().startsWith("Pairing failed (HTTP 502)"), "the answer is lost");
-            check(ag.pair("anx-aaaa-bbbb-cccc").get().startsWith("Paired as") && api.keys.size() == 1, "the same code again finishes with the same key");
+            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().en().startsWith("Pairing failed (HTTP 502)"), "the answer is lost");
+            check(ag.pair("anx-aaaa-bbbb-cccc").get().en().startsWith("Paired as") && api.keys.size() == 1, "the same code again finishes with the same key");
             ag.stop();
             Agent after = new Agent(new FakePlatform(dir, new AtomicInteger(1), new ArrayList<>()), SECOND); after.start(); int n = api.telemetry.size();
             waitFor(() -> api.telemetry.size() > n, 15000, "a forgotten agent_token in config.yml does not replace the new key");
@@ -463,7 +534,7 @@ public final class CoreSelfTest {
             FakePlatform p = new FakePlatform(api.dir(""), new AtomicInteger(1), new ArrayList<>());
             Agent ag = new Agent(p, SECOND); ag.start(); ag.pair("ANX-AAAA-BBBB-CCCC").get();
             waitFor(() -> api.telemetry.size() >= 1, 15000, "a wrong clock does not stop the plugin");
-            check(p.logged("the clock of this server is") && String.join("\n", ag.status()).contains("behind"), "but it is named");
+            check(p.logged("the clock of this server is") && text(ag).contains("behind"), "but it is named");
             Instant at = Instant.parse(Json.text(Json.obj(Json.parse(api.telemetry.get(0))).get("observed_at")));
             check(Math.abs(at.toEpochMilli() - System.currentTimeMillis() - api.clock) < 60_000, "measurements carry the time of anx.run");
             check(api.refusals.stream().allMatch("clock"::equals) && api.refusals.size() <= 2, "at most one lesson: " + api.refusals);
@@ -485,7 +556,7 @@ public final class CoreSelfTest {
             FakePlatform off = new FakePlatform(api.dir("  performance:\n    enabled: false\n"), new AtomicInteger(6), new ArrayList<>());
             Agent quiet = new Agent(off, SECOND); quiet.start(); quiet.pair("ANX-AAAA-BBBB-CCCC").get(); int had = api.performance.size();
             Thread.sleep(130 * SECOND);
-            check(api.performance.size() == had && String.join("\n", quiet.status()).contains("Performance: off in config.yml"), "config.yml has the last word");
+            check(api.performance.size() == had && text(quiet).contains("Performance: off in config.yml"), "config.yml has the last word");
             quiet.stop();
         }
     }
@@ -510,7 +581,7 @@ public final class CoreSelfTest {
             FakePlatform p = new FakePlatform(dir, new AtomicInteger(3), new ArrayList<>());
             Agent ag = new Agent(p, SECOND);
             ag.start();
-            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().startsWith("Connected to qa to confirm"), "pairing explains the ownership check");
+            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().en().startsWith("Connected to qa to confirm"), "pairing explains the ownership check");
             waitFor(() -> ag.motdSuffix().equals(" anx-PROOFCODE123"), 5000, "ownership code served");
             Thread.sleep(65 * SECOND);
             check(api.telemetry.isEmpty() && api.votes.get() == 0, "an ownership key sends no measurements and asks for no votes");
@@ -519,7 +590,7 @@ public final class CoreSelfTest {
             check(p.logged("ownership check is finished") && p.motdChanges.get() >= 2, "the end of the check is reported");
             api.mode = Api.Mode.REVOKED;
             waitFor(() -> !Files.exists(dir.resolve("identity.key")), 10000, "the expired key is removed");
-            waitFor(() -> String.join("\n", ag.status()).contains("ownership check has expired"), 5000, "status explains it");
+            waitFor(() -> text(ag).contains("ownership check has expired"), 5000, "status explains it");
             int calls = api.calls.get(); Thread.sleep(65 * SECOND);
             check(api.calls.get() == calls, "no requests without a key");
             ag.stop();
@@ -531,23 +602,23 @@ public final class CoreSelfTest {
         try (Api api = new Api()) {
             Path dir = api.dir(""), file = dir.resolve("config.yml");
             String good = Files.readString(file);
-            Files.writeString(file, "anx:\n  api_url: nonsense\n");
+            Files.writeString(file, "anx:\n  api_url: nonsense\n  language: en\n");
             FakePlatform p = new FakePlatform(dir, new AtomicInteger(3), new ArrayList<>());
             Agent ag = new Agent(p);
             ag.start();
             check(p.logged("api_url is not a web address"), "a broken file is reported at the start");
-            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().contains("anx reload"), "no pairing with a broken file");
+            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().en().contains("anx reload"), "no pairing with a broken file");
             Files.writeString(file, good);
-            check(ag.reload().get().startsWith("config.yml reloaded. Not paired"), "repaired file");
-            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().startsWith("Paired"), "pairing after a reload");
+            check(ag.reload().get().en().startsWith("config.yml reloaded. Not paired"), "repaired file");
+            check(ag.pair("ANX-AAAA-BBBB-CCCC").get().en().startsWith("Paired"), "pairing after a reload");
             waitFor(() -> !ag.motdSuffix().isEmpty(), 5000, "code served at once after pairing");
             Files.writeString(file, good + "  motd_proofs: false\n");
-            check(ag.reload().get().equals("config.yml reloaded.") && ag.motdSuffix().isEmpty(), "new settings are applied");
-            Files.writeString(file, "anx:\n  api_url: nonsense\n");
-            check(ag.reload().get().startsWith("Not reloaded: cannot use config.yml"), "a broken file is refused");
+            check(ag.reload().get().en().equals("config.yml reloaded.") && ag.motdSuffix().isEmpty(), "new settings are applied");
+            Files.writeString(file, "anx:\n  api_url: nonsense\n  language: en\n");
+            check(ag.reload().get().en().startsWith("Not reloaded: cannot use config.yml"), "a broken file is refused");
             waitFor(() -> api.telemetry.size() >= 1, 15000, "the agent goes on with the previous settings");
             ag.stop();
-            check(ag.reload().get().startsWith("Not reloaded"), "a stopped agent answers");
+            check(ag.reload().get().en().startsWith("Not reloaded"), "a stopped agent answers");
         }
     }
 

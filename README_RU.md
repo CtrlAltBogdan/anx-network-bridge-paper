@@ -15,8 +15,8 @@
 
 ## Установка
 
-1. Скачайте `anx-network-bridge-paper-1.2.0.jar` и файл `.sha256` из последнего [релиза](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases/latest).
-2. Проверьте файл: `sha256sum -c anx-network-bridge-paper-1.2.0.jar.sha256`.
+1. Скачайте `anx-network-bridge-paper-1.3.0.jar` и файл `.sha256` из последнего [релиза](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases/latest).
+2. Проверьте файл: `sha256sum -c anx-network-bridge-paper-1.3.0.jar.sha256`.
 3. Положите JAR в папку `plugins/` сервера и перезапустите.
 4. Выполните в консоли `anx pair <код>`. Ключ сохранится в `plugins/ANXNetworkBridge/identity.key`.
 5. Откройте `plugins/ANXNetworkBridge/config.yml`. Весь сервер считается одним режимом `local`. Чтобы передавать его, напишите в `modes` строку `survival: [local]` со своим id режима. Затем выполните `anx reload`.
@@ -64,6 +64,17 @@ anx.run его увидит, плагин сам уберёт код. Ваше �
 
 Право: `anx.admin`, команда `/anxlink` доступна всем.
 
+## Язык сообщений
+
+Плагин пишет в консоль и отвечает игрокам на русском или английском. Выбор за владельцем: `anx.language: ru` или `anx.language: en` в
+`config.yml`, затем `anx reload`. Если строки нет, используется русский.
+
+Каждая настройка в `config.yml` описана на двух языках. Готовый файл плагин не меняет, поэтому после обновления полный образец с описаниями
+лежит рядом: `config.example.yml`.
+
+Если консоль не умеет показывать кириллицу, плагин пишет в неё по-английски, а игрокам отвечает на выбранном языке. Чтобы видеть русский в
+консоли, запустите Java с `-Dstdout.encoding=UTF-8` или задайте `LANG=C.UTF-8`.
+
 ## Награды за голоса
 
 Включите награды для этого агента на anx.run и напишите консольные команды в `rewards.commands`. `{player}` заменяется ником, `{mode}`
@@ -75,7 +86,7 @@ anx.run его увидит, плагин сам уберёт код. Ваше �
 
 ```sh
 ./gradlew clean build
-scripts/server-test.py paper 1.21.4 build/libs/anx-network-bridge-paper-1.2.0.jar
+scripts/server-test.py paper 1.21.4 build/libs/anx-network-bridge-paper-1.3.0.jar
 ```
 
 Первая команда собирает плагин и запускает проверки ядра, вторая проверяет JAR на настоящем сервере. То же самое GitHub Actions делает

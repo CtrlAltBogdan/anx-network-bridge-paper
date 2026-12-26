@@ -1,5 +1,5 @@
 {
-  "level": "security",
+  "level": "normal",
   "java": 21,
   "minecraft": {
     "min": "1.21.4",
@@ -7,18 +7,16 @@
   },
   "changes": {
     "ru": [
-      "У каждой установки свой ключ, сообщения подписаны. Старый ключ заменится сам, подключать заново не нужно",
-      "Показатели сервера для вашего кабинета: TPS, тики, память, миры и список плагинов",
-      "Список игроков и время игры, если вы это включите",
-      "Команда /anxlink: игрок видит свою статистику в аккаунте anx.run",
-      "Сервер с неверными часами продолжает работать и сообщает об этом"
+      "Сообщения плагина на русском или английском: язык выбирает владелец в config.yml",
+      "Все настройки в config.yml описаны на русском и английском, образец лежит в config.example.yml",
+      "/anxlink объясняет игроку, почему статистика не привязалась, и сразу видит новые настройки с anx.run",
+      "Скин, изменённый на сервере, например через SkinsRestorer, виден через 15 секунд"
     ],
     "en": [
-      "Every installation has a key of its own and signs its messages. The old key is replaced by itself, there is no need to pair again",
-      "Figures of the server for your cabinet: TPS, ticks, memory, worlds and the list of plugins",
-      "The list of players and playtime, when you switch it on",
-      "The command /anxlink: players see their own statistics in an account of anx.run",
-      "A server with a wrong clock keeps working and says so"
+      "Messages of the plugin in Russian or English: the owner chooses the language in config.yml",
+      "Every setting in config.yml is described in Russian and English, a sample lies in config.example.yml",
+      "/anxlink tells the player why statistics were not joined and sees new settings of anx.run at once",
+      "A skin changed on the server, for example with SkinsRestorer, is seen within 15 seconds"
     ]
   }
 }

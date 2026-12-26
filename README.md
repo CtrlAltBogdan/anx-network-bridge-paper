@@ -15,8 +15,8 @@ Every build runs on real servers in GitHub Actions: Paper 1.21.4, 1.21.11, 26.4.
 
 ## Install
 
-1. Download `anx-network-bridge-paper-1.2.0.jar` and its `.sha256` file from the latest [release](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases/latest).
-2. Verify it with `sha256sum -c anx-network-bridge-paper-1.2.0.jar.sha256`.
+1. Download `anx-network-bridge-paper-1.3.0.jar` and its `.sha256` file from the latest [release](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases/latest).
+2. Verify it with `sha256sum -c anx-network-bridge-paper-1.3.0.jar.sha256`.
 3. Copy the jar to the `plugins/` directory of the server and restart it.
 4. Run `anx pair <code>` in the console. The key is written to `plugins/ANXNetworkBridge/identity.key`.
 5. Review `plugins/ANXNetworkBridge/config.yml`. The whole server is one mode called `local`: to report it, write `survival: [local]` under `modes` with your own mode id. Then run `anx reload`.
@@ -64,6 +64,17 @@ day after the check. To send statistics, pair with a code from the network setti
 
 Permission: `anx.admin`; `/anxlink` is open to everybody.
 
+## Language of the messages
+
+The plugin writes to the console and answers players in Russian or in English. The owner chooses: `anx.language: ru` or `anx.language: en` in
+`config.yml`, then `anx reload`. Without that line it is Russian.
+
+Every setting in `config.yml` is described in both languages. An existing file is never changed, so after an update the complete sample with
+its descriptions lies next to it: `config.example.yml`.
+
+A console that cannot show Cyrillic letters gets English, players are still answered in the chosen language. To see Russian in the console,
+start Java with `-Dstdout.encoding=UTF-8` or set `LANG=C.UTF-8`.
+
 ## Vote rewards
 
 Switch rewards on for this agent on anx.run and write console commands to `rewards.commands`. `{player}` is the nickname and `{mode}`
@@ -75,7 +86,7 @@ When anx.run cannot be reached, the 10 latest measurements (at most four minutes
 
 ```sh
 ./gradlew clean build
-scripts/server-test.py paper 1.21.4 build/libs/anx-network-bridge-paper-1.2.0.jar
+scripts/server-test.py paper 1.21.4 build/libs/anx-network-bridge-paper-1.3.0.jar
 ```
 
 The build treats warnings as errors, runs the self-test of the core, checks the core lock and inspects the jar. The second command

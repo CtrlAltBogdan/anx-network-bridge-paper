@@ -337,7 +337,7 @@ def configure(platform, folder, port, api_port, up=None):
     proxy = platform in PROXIES
     reward = {"velocity": "anx status", "bungeecord": "anx status", "waterfall": "anx status"}.get(platform, "say reward for {player} in {mode}")
     (data / "config.yml").write_text(
-        f'anx:\n  api_url: "http://127.0.0.1:{api_port}/v1"\n  heartbeat_seconds: 15\n  telemetry_seconds: 15\n  players:\n    enabled: true\n  rewards:\n    commands: ["{reward}"]\n'
+        f'anx:\n  language: en\n  api_url: "http://127.0.0.1:{api_port}/v1"\n  heartbeat_seconds: 15\n  telemetry_seconds: 15\n  players:\n    enabled: true\n  rewards:\n    commands: ["{reward}"]\n'
         + ("modes:\n  lobby: [lobby]\n  survival: [survival]\n" if proxy else "modes:\n  survival: [local]\n"))
     if not proxy:
         (folder / "eula.txt").write_text("eula=true\n")
@@ -364,7 +364,7 @@ def configure(platform, folder, port, api_port, up=None):
 class Server:
     def __init__(self, command, folder):
         self.lines = []
-        self.process = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        self.process = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "LC_ALL": "C.UTF-8"})
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
@@ -473,6 +473,14 @@ def main():
         check("the owner's description is back", ping(port)["description"] == before)
         server.type("anx status")
         wait("status is shown", lambda: server.logged("ANX Network Bridge ") and server.logged("Agent: agt_ci") and server.logged("signed with the key of this installation"), 20)
+        example = (data / "config.example.yml").read_text(encoding="utf-8")
+        check("the sample describes every setting in both languages", example.count("# RU: ") == example.count("# EN: ") > 20)
+        own = data / "config.yml"
+        own.write_text(own.read_text(encoding="utf-8").replace("language: en", "language: ru"), encoding="utf-8")
+        server.type("anx reload")
+        wait("the owner switches to Russian", lambda: server.logged("config.yml перечитан."), 20)
+        server.type("anx status")
+        wait("status is shown in Russian", lambda: server.logged("Агент: agt_ci") and server.logged("подписаны ключом этой установки"), 20)
         server.type("end" if proxy and a.platform != "velocity" else "shutdown" if proxy else "stop")
         server.process.wait(90)
         bad = [line for line in server.lines if "run.anx" in line or "ANXNetworkBridge" in line and re.search(r"ERROR|SEVERE|Exception", line)]

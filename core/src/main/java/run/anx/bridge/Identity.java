@@ -84,7 +84,7 @@ final class Identity {
 
     void save(Path dir) throws IOException {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("about", "The private key of this ANX Network Bridge. Keep it secret. A copy of this server needs a pairing code of its own.");
+        m.put("about", "The private key of this ANX Network Bridge. Keep it secret. A copy of this server needs a pairing code of its own. / Закрытый ключ этого ANX Network Bridge. Никому его не показывайте. Копии сервера нужен свой код подключения.");
         m.put("public", publicKey); m.put("private", Base64.getEncoder().encodeToString(secret.getEncoded()));
         m.put("key_id", keyId); m.put("installation", installation); m.put("agent_id", agentId); m.put("proof", proof); m.put("replaces", replaces);
         write(dir, FILE, Json.write(m));

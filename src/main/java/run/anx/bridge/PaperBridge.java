@@ -23,15 +23,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Paper and Folia adapter. Game state and command dispatch stay on the server thread (the global region on Folia). */
 public final class PaperBridge extends JavaPlugin implements Platform, Listener {
     private Agent agent;
     private final boolean folia = exists("io.papermc.paper.threadedregions.RegionizedServer");
-    /** A texture is decoded once for a player, and once more every few minutes. */
-    private final Map<UUID, Skin> skins = new ConcurrentHashMap<>();
-    private int rounds;
+    private final Skins skins = new Skins();
 
     @Override
     public void onEnable() {
@@ -41,7 +38,7 @@ public final class PaperBridge extends JavaPlugin implements Platform, Listener 
         var command = getCommand("anx");
         if (command != null) {
             command.setExecutor((sender, ignored, label, args) -> {
-                Commands.run(agent, args, message -> onServer(() -> sender.sendMessage(message)));
+                Commands.run(agent, args, !(sender instanceof Player), message -> onServer(() -> sender.sendMessage(message)));
                 return true;
             });
             command.setTabCompleter((sender, ignored, label, args) -> Commands.complete(args));
@@ -49,7 +46,7 @@ public final class PaperBridge extends JavaPlugin implements Platform, Listener 
         var link = getCommand("anxlink");
         if (link != null) link.setExecutor((sender, ignored, label, args) -> {
             if (sender instanceof Player p) Commands.link(agent, p.getUniqueId(), p.getName(), args, message -> p.getScheduler().run(this, t -> p.sendMessage(message), null));
-            else sender.sendMessage("Only a player can use this command.");
+            else sender.sendMessage(Commands.playersOnly(agent));
             return true;
         });
         if (!folia) getServer().getPluginManager().registerEvents(new Clock(), this);
@@ -75,19 +72,16 @@ public final class PaperBridge extends JavaPlugin implements Platform, Listener 
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
-        skins.remove(event.getPlayer().getUniqueId());
+        skins.forget(event.getPlayer().getUniqueId());
         if (agent != null) agent.left(event.getPlayer().getUniqueId(), event.getReason() == PlayerQuitEvent.QuitReason.KICKED);
     }
 
     private Person person(Player p) {
-        Skin skin = skins.computeIfAbsent(p.getUniqueId(), id -> {
-            for (ProfileProperty x : p.getPlayerProfile().getProperties()) if (x.getName().equals("textures")) { Skin s = Platform.skinOf(x.getValue()); if (s != null) return s; }
-            return NO_SKIN;
-        });
-        return new Person(p.getUniqueId(), p.getName(), Config.LOCAL, p.getLastLogin(), vanished(p), p.getIdleDuration().toMillis(), skin == NO_SKIN ? null : skin.url(), skin.slim());
+        String textures = null;
+        for (ProfileProperty x : p.getPlayerProfile().getProperties()) if (x.getName().equals("textures")) textures = x.getValue();
+        Skin skin = skins.of(p.getUniqueId(), textures);
+        return new Person(p.getUniqueId(), p.getName(), Config.LOCAL, p.getLastLogin(), vanished(p), p.getIdleDuration().toMillis(), skin == null ? null : skin.url(), skin != null && skin.slim());
     }
-
-    private static final Skin NO_SKIN = new Skin("", false);
 
     /** The mark that vanish plugins (SuperVanish, PremiumVanish, EssentialsX, CMI) leave for others. */
     private static boolean vanished(Player p) {
@@ -106,7 +100,6 @@ public final class PaperBridge extends JavaPlugin implements Platform, Listener 
     public CompletableFuture<Collection<Person>> people() {
         CompletableFuture<Collection<Person>> future = new CompletableFuture<>();
         onServer(() -> {
-            if (++rounds % 20 == 0) skins.clear();
             List<Person> all = new ArrayList<>();
             for (Player p : Bukkit.getOnlinePlayers()) all.add(person(p));
             future.complete(all);
