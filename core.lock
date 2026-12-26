@@ -1,4 +1,4 @@
 core.repository=https://github.com/CtrlAltBogdan/anx-network-bridge-core.git
-core.tag=v1.2.0-rc.1
-core.commit=c2f10b7ea2300c2d97d500f02be2a9582b4f0d38
-core.treeSha256=94c6b7131c600682d31da4aed1ef983f1828f63c432e5a918bdac4af6a6186df
+core.tag=v1.2.0
+core.commit=a25b842e3bd0848f48bb76187b247445a9f06344
+core.treeSha256=ef134be3c4eeedd1af3cd6f084e1b04fa0a4ea4eab874e7e5ad4ec01dfd0e8e4

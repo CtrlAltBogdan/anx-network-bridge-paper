@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * messages are signed with the key in identity.key, which never leaves this folder and is never written to the log.
  */
 public final class Agent {
-    public static final String VERSION = "1.2.0-rc.1";
+    public static final String VERSION = "1.2.0";
     /** What is said to anx.run: 1 counts, 2 also what this plugin is, 3 also players, 4 also signatures and performance. */
     public static final int PROTOCOL = 4;
     static final int QUEUE_MAX = 10;
