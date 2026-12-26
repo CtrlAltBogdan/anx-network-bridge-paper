@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org). Tags are never moved.
 
-## [1.3.0-rc.1] - 2026-12-26
+## [1.3.0] - 2026-12-26
 
 Replace the jar and restart: `config.yml` stays as it is and there is no need to pair again.
 
