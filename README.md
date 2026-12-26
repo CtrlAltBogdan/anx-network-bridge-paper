@@ -15,18 +15,33 @@ Every build runs on real servers in GitHub Actions: Paper 1.21.4, 1.21.11, 26.4.
 
 ## Install
 
-1. Download `anx-network-bridge-paper-1.1.0.jar` and its `.sha256` file from the latest [release](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases/latest).
-2. Verify it with `sha256sum -c anx-network-bridge-paper-1.1.0.jar.sha256`.
+1. Download `anx-network-bridge-paper-1.2.0.jar` and its `.sha256` file from the latest [release](https://github.com/CtrlAltBogdan/anx-network-bridge-paper/releases/latest).
+2. Verify it with `sha256sum -c anx-network-bridge-paper-1.2.0.jar.sha256`.
 3. Copy the jar to the `plugins/` directory of the server and restart it.
-4. Run `anx pair <code>` in the console. The key is written to `plugins/ANXNetworkBridge/agent.key`.
+4. Run `anx pair <code>` in the console. The key is written to `plugins/ANXNetworkBridge/identity.key`.
 5. Review `plugins/ANXNetworkBridge/config.yml`. The whole server is one mode called `local`: to report it, write `survival: [local]` under `modes` with your own mode id. Then run `anx reload`.
 
-Do not publish `agent.key`. Telemetry never contains player names, UUIDs, addresses or chat. Nicknames are received only for
+Do not publish `identity.key`: it is the private key of this installation. Nicknames are received only for
 vote rewards and are used in the commands that you write in `config.yml`.
 
-### Update from 1.0.0
+### Update from 1.0.0 and 1.1.0
 
-Replace the jar and restart. `config.yml` and `agent.key` stay as they are, there is no need to pair again.
+Replace the jar and restart. `config.yml` stays as it is and there is no need to pair again: the plugin gets a key of its own by itself and
+removes the old `agent.key` after the first signed message.
+
+## What is sent
+
+| Part | What | Default |
+|---|---|---|
+| Counts | How many people play, by mode and server | on |
+| `performance` | TPS, length of ticks, memory, processor, worlds, chunks, entities, the list of plugins. Only you and your team see it on anx.run | on |
+| `players` | Names, ids, skins, the time of joining and leaving | off, also has to be switched on on anx.run |
+
+Never sent: passwords, tokens, settings files, chat, commands, positions, inventories, IP addresses of players, variables of the
+environment and private keys. If you switch `players` on, tell your players: [anx.run/guides/players-privacy](https://anx.run/guides/players-privacy).
+
+Every message is signed with the key of this installation. A signature shows who has sent a message and that nobody has changed it. It
+does not prove that the numbers are true: the server belongs to its owner, so anx.run compares them with its own checks.
 
 ## Confirm ownership
 
@@ -43,8 +58,11 @@ day after the check. To send statistics, pair with a code from the network setti
 | `anx status` | Shows the connection, the queue and the last error |
 | `anx pair <code>` | Pairs with anx.run or replaces the key |
 | `anx reload` | Applies `config.yml` without a restart |
+| `anx update` | Tells whether there is a newer version. Installs nothing |
+| `anx rotate` | Changes the key of this installation, for example after a leaked backup |
+| `/anxlink <code>` | For players: the own statistics in an account of anx.run |
 
-Permission: `anx.admin`.
+Permission: `anx.admin`; `/anxlink` is open to everybody.
 
 ## Vote rewards
 
@@ -57,7 +75,7 @@ When anx.run cannot be reached, the 10 latest measurements (at most four minutes
 
 ```sh
 ./gradlew clean build
-scripts/server-test.py paper 1.21.4 build/libs/anx-network-bridge-paper-1.1.0.jar
+scripts/server-test.py paper 1.21.4 build/libs/anx-network-bridge-paper-1.2.0.jar
 ```
 
 The build treats warnings as errors, runs the self-test of the core, checks the core lock and inspects the jar. The second command

@@ -1,0 +1,24 @@
+{
+  "level": "security",
+  "java": 21,
+  "minecraft": {
+    "min": "1.21.4",
+    "text": "1.21.4 и новее, включая 26.x"
+  },
+  "changes": {
+    "ru": [
+      "У каждой установки свой ключ, сообщения подписаны. Старый ключ заменится сам, подключать заново не нужно",
+      "Показатели сервера для вашего кабинета: TPS, тики, память, миры и список плагинов",
+      "Список игроков и время игры, если вы это включите",
+      "Команда /anxlink: игрок видит свою статистику в аккаунте anx.run",
+      "Сервер с неверными часами продолжает работать и сообщает об этом"
+    ],
+    "en": [
+      "Every installation has a key of its own and signs its messages. The old key is replaced by itself, there is no need to pair again",
+      "Figures of the server for your cabinet: TPS, ticks, memory, worlds and the list of plugins",
+      "The list of players and playtime, when you switch it on",
+      "The command /anxlink: players see their own statistics in an account of anx.run",
+      "A server with a wrong clock keeps working and says so"
+    ]
+  }
+}

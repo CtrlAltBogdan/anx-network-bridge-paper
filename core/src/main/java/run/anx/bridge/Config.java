@@ -20,8 +20,8 @@ public final class Config {
             # ANX Network Bridge — anx.run network agent. Documentation: https://api.anx.run/docs (tag "Agents").
             anx:
               api_url: "https://api.anx.run/v1"
-              # Keep this placeholder and run "anx pair <code>" in the console: the key is then stored in agent.key,
-              # never in this file and never in the log. A key for your own setup can also be pasted here.
+              # Keep this placeholder and run "anx pair <code>" in the console: the key is then stored in identity.key,
+              # never in this file and never in the log. An older key can also be pasted here.
               agent_token: "SET_YOUR_TOKEN"
               heartbeat_seconds: 30
               telemetry_seconds: 30
@@ -31,6 +31,24 @@ public final class Config {
               include_servers: true
               # Add pending anx.run proof codes to the description in the server list until the address is proven.
               motd_proofs: true
+              # ANX Players: who is online, sessions and playtime on your page of anx.run. Off until you switch it on here AND on anx.run.
+              # Names, ids, skins, the time of joining and leaving are sent; chat, positions, commands and IP addresses never.
+              # Tell your players about it: https://anx.run/guides/players-privacy
+              players:
+                enabled: false
+                skins: true
+                # Players hidden by a vanish plugin are treated as absent. true: tell anx.run about them, for your eyes only.
+                send_hidden: false
+                # Minutes without any action after which a player counts as AFK. 0: do not look.
+                afk_minutes: 5
+              # ANX Performance: TPS, memory, processor and versions for your own cabinet on anx.run. Nobody else sees them.
+              # Never read: passwords, tokens, settings files, chat, addresses, positions, inventories, variables of the system.
+              performance:
+                enabled: true
+                # Names of worlds with their chunks and entities, every five minutes.
+                worlds: true
+                # Names and versions of plugins or mods, when the list changes.
+                extensions: true
               rewards:
                 # Only used when rewards are enabled for this agent on anx.run. {player} and {mode} are replaced.
                 # Spaces in a nickname are replaced with "_", as Floodgate does.
@@ -51,7 +69,8 @@ public final class Config {
 
     public final String apiUrl, agentToken;
     public final int heartbeatSeconds, telemetrySeconds;
-    public final boolean includeModes, includeBedrock, includeServers, motdProofs;
+    public final boolean includeModes, includeBedrock, includeServers, motdProofs, players, skins, sendHidden, performance, worlds, extensions;
+    public final int afkMinutes;
     public final List<String> rewardCommands;
     public final Map<String, List<String>> modes;
     /** What the owner should know about this file; shown in the log when it is loaded. */
@@ -69,6 +88,15 @@ public final class Config {
         includeBedrock = bool(anx.get("include_bedrock_stats"), true);
         includeServers = bool(anx.get("include_servers"), true);
         motdProofs = bool(anx.get("motd_proofs"), true);
+        Map<String, Object> pl = Json.obj(anx.get("players"));
+        players = bool(pl.get("enabled"), false);
+        skins = bool(pl.get("skins"), true);
+        sendHidden = bool(pl.get("send_hidden"), false);
+        afkMinutes = clamp(num(pl.get("afk_minutes"), 5), 0, 240);
+        Map<String, Object> pf = Json.obj(anx.get("performance"));
+        performance = bool(pf.get("enabled"), true);
+        worlds = bool(pf.get("worlds"), true);
+        extensions = bool(pf.get("extensions"), true);
         List<String> cmds = new ArrayList<>();
         for (Object o : Json.arr(Json.obj(anx.get("rewards")).get("commands"))) if (o != null && !String.valueOf(o).isBlank()) cmds.add(String.valueOf(o).replaceFirst("^/", ""));
         rewardCommands = List.copyOf(cmds);

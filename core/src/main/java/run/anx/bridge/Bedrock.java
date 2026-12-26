@@ -24,6 +24,12 @@ public final class Bedrock {
         } catch (ReflectiveOperationException | RuntimeException e) { return null; }
     }
 
+    /** Is this a Bedrock player? Null: nobody here can tell. Floodgate gives Bedrock players ids that begin with zeros. */
+    public static Boolean is(UUID id) {
+        if (id.getMostSignificantBits() == 0) return true;
+        return floodgatePresent() ? Boolean.FALSE : null;
+    }
+
     /** Visible when the platform declares Floodgate/Geyser as an optional dependency of this plugin. */
     private static Class<?> cls(String name) {
         try { return Class.forName(name, false, Bedrock.class.getClassLoader()); } catch (Throwable e) { return null; }

@@ -15,6 +15,7 @@ public final class Json {
         if (v == null) b.append("null");
         else if (v instanceof String s) str(b, s);
         else if (v instanceof Boolean || v instanceof Integer || v instanceof Long) b.append(v);
+        else if (v instanceof Double || v instanceof Float) { double d = ((Number) v).doubleValue(); if (Double.isNaN(d) || Double.isInfinite(d)) b.append("null"); else if (d == Math.rint(d) && Math.abs(d) < 1e15) b.append((long) d); else b.append(java.math.BigDecimal.valueOf(d).toPlainString()); }
         else if (v instanceof Number n) b.append(n.longValue());
         else if (v instanceof Map<?, ?> m) {
             b.append('{'); boolean first = true;

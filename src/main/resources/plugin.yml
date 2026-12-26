@@ -1,6 +1,6 @@
 name: ANXNetworkBridge
 main: run.anx.bridge.PaperBridge
-version: 1.1.0
+version: 1.2.0-rc.1
 api-version: '1.21'
 folia-supported: true
 author: anx.run
@@ -10,8 +10,14 @@ softdepend: [floodgate, Geyser-Spigot]
 commands:
   anx:
     description: ANX Network Bridge status, pairing and settings
-    usage: /anx status | /anx pair <code> | /anx reload
+    usage: /anx status | /anx pair <code> | /anx reload | /anx update | /anx rotate
     permission: anx.admin
+  anxlink:
+    description: Adds your statistics of this server to your account on anx.run
+    usage: /anxlink <code>
+    permission: anx.link
 permissions:
   anx.admin:
     default: op
+  anx.link:
+    default: true
