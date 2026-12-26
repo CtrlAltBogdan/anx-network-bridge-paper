@@ -227,7 +227,7 @@ class Player:
     """Joins an offline-mode server as the game does: login, configuration, then it only stands there until it leaves."""
 
     def __init__(self, port, name, asks):
-        self.name, self.limit, self.stage = name, None, "login"
+        self.name, self.limit, self.stage, self.seen = name, None, "login", []
         self.id = uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + name).encode()).digest(), version=3)
         protocol = ping(asks)["version"]["protocol"]  # a proxy repeats the version of whoever asks, so the game server is asked
         self.socket = socket.create_connection(("127.0.0.1", port), timeout=30)
@@ -252,6 +252,8 @@ class Player:
                 data = b.read() if full == 0 else zlib.decompress(b.read())
             b = io.BytesIO(data)
             kind = read_varint(b)
+            if self.stage != "play":
+                self.seen.append(f"{self.stage[:5]}:{kind}/{len(data)}")
             if self.stage == "login":
                 if kind == 3:
                     self.limit = read_varint(b)
@@ -264,7 +266,7 @@ class Player:
                 if kind == 3:
                     self.send(varint(3))
                     self.stage = "play"
-                elif kind == 14:
+                elif b"minecraft\x04core" in data:  # its number has moved in Minecraft 26.4, its text has not
                     self.send(varint(7) + varint(0))  # knows no data packs: the server sends everything
                 elif kind in (4, 5):
                     self.send(varint(kind) + b.read())  # keep-alive and ping: mod loaders wait for the answer
@@ -389,7 +391,7 @@ def main():
     plugins = folder / ("mods" if a.platform in MODS else "plugins")
     plugins.mkdir()
     shutil.copy(a.jar, plugins / a.jar.name)
-    api, port, server, behind = Api(), free_port(), None, None
+    api, port, server, behind, player = Api(), free_port(), None, None, None
 
     def wait(what, condition, seconds):
         end = time.time() + seconds
@@ -483,7 +485,7 @@ def main():
         lines = server.lines if server else []
         print("\n".join(lines))
         tail = [line for line in lines if re.search(r"ANX|anx|ERROR|SEVERE|Exception|Caused", line)][-12:] or lines[-12:]
-        note = "\n".join([f"{name}: {e or type(e).__name__}", f"API calls: {api.calls[-8:]}", *(line[:300] for line in tail)])
+        note = "\n".join([f"{name}: {e or type(e).__name__}", f"API calls: {api.calls[-8:]}", f"The player saw: {player.seen[-40:]}" if player else "", *(line[:300] for line in tail)])
         if os.environ.get("GITHUB_ACTIONS"):
             print("::error title=Server test::" + note.replace("%", "%25").replace("\n", "%0A"))
         else:
